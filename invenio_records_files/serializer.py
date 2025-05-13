@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019 CERN.
-# SPDX-FileCopyrightText: 2026 Graz University of Technology.
+# SPDX-FileCopyrightText: 2025-2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """REST API serializers based on Invenio-Files-Rest."""
@@ -46,7 +46,7 @@ class RecordObjectVersionSchema(ObjectVersionSchema):
 
         return data
 
-    @post_dump(pass_many=True)
+    @post_dump(pass_collection=True)
     def wrap(self, data, many):
         """Wrap response in envelope."""
         if not many:
