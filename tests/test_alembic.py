@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2015-2020 CERN.
 # SPDX-FileCopyrightText: 2026 CESNET z.s.p.o.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 
@@ -20,13 +21,9 @@ def test_alembic(app, db):
         # so we need to exclude it from the comparison. In RDM-14 migrations, we have
         # removed it manually.
         def include_object(object, name, type_, reflected, compare_to):
-            if name == "ix_uq_partial_files_object_is_head":
-                return False
-
-            return True
+            return name != "ix_uq_partial_files_object_is_head"
 
         app.config["ALEMBIC_CONTEXT"] = {"include_object": include_object}
-        print(app.config["ALEMBIC"])
 
         assert not ext.alembic.compare_metadata()
         db.drop_all()
