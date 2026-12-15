@@ -6,42 +6,26 @@
 
 """Pytest configuration."""
 
-from __future__ import absolute_import, print_function
-
 import os
-import shutil
 import sys
-import tempfile
 import uuid
 from copy import deepcopy
 from io import BytesIO
 from types import ModuleType
 
 import pytest
-from flask import Flask
-from invenio_db import InvenioDB
+from invenio_app.factory import create_api
 from invenio_db import db as db_
-from invenio_files_rest import InvenioFilesREST
-from invenio_files_rest.models import Bucket, Location
-from invenio_files_rest.views import blueprint as files_rest_blueprint
-from invenio_indexer import InvenioIndexer
-from invenio_pidstore import InvenioPIDStore, current_pidstore
-from invenio_records import InvenioRecords
-from invenio_records_rest import InvenioRecordsREST
+from invenio_files_rest.models import Bucket
+from invenio_pidstore import current_pidstore
 from invenio_records_rest.config import RECORDS_REST_ENDPOINTS
-from invenio_records_rest.utils import PIDConverter, allow_all
-from invenio_records_rest.views import (
-    create_blueprint_from_app as records_rest_create_blueprint_from_app,
-)
-from invenio_search import InvenioSearch
-from sqlalchemy_utils.functions import create_database, database_exists, drop_database
+from invenio_records_rest.utils import allow_all
 
-from invenio_records_files import InvenioRecordsFiles
 from invenio_records_files.api import Record
-from invenio_records_files.views import create_blueprint_from_app
+from invenio_records_files.api import Record as RecordFiles
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def docid_record_type_endpoint():
     """Provide configuration for `recid` endpoint."""
     docid = deepcopy(RECORDS_REST_ENDPOINTS["recid"])
@@ -74,14 +58,15 @@ def RecordWithoutFilesCreation():
     return RecordWithoutFiles
 
 
-@pytest.fixture()
-def app(request, docid_record_type_endpoint):
-    """Flask application fixture."""
-    from invenio_records_files.api import Record as RecordFiles
+@pytest.fixture(scope="module")
+def create_app(instance_path, entry_points):
+    """Application factory fixture."""
+    return create_api
 
-    instance_path = tempfile.mkdtemp()
-    app_ = Flask(__name__, instance_path=instance_path)
 
+@pytest.fixture(scope="module")
+def app_config(app_config, docid_record_type_endpoint):
+    """App config."""
     RECORDS_REST_ENDPOINTS.update(docid=docid_record_type_endpoint)
 
     # Endpoint with files support
@@ -91,9 +76,7 @@ def app(request, docid_record_type_endpoint):
         'record_class="invenio_records_files.api.Record"):pid_value>'
     )
     RECORDS_REST_ENDPOINTS["recid"]["indexer_class"] = None
-
-    # Application
-    app_.config.update(
+    app_config.update(
         FILES_REST_PERMISSION_FACTORY=lambda *a, **kw: type(
             "Allow", (object,), {"can": lambda self: True}
         )(),
@@ -110,25 +93,7 @@ def app(request, docid_record_type_endpoint):
         RECORDS_REST_ENDPOINTS=RECORDS_REST_ENDPOINTS,
         RECORDS_REST_DEFAULT_CREATE_PERMISSION_FACTORY=allow_all,
     )
-
-    app_.url_map.converters["pid"] = PIDConverter
-    InvenioDB(app_)
-    InvenioRecords(app_)
-    InvenioFilesREST(app_)
-    InvenioIndexer(app_)
-    InvenioPIDStore(app_)
-    InvenioRecordsREST(app_)
-    InvenioRecordsFiles(app_)
-    app_.register_blueprint(files_rest_blueprint)
-    app_.register_blueprint(create_blueprint_from_app(app_))
-    app_.register_blueprint(records_rest_create_blueprint_from_app(app_))
-    search = InvenioSearch(app_)
-    search.register_mappings("records-files", "data")
-
-    with app_.app_context():
-        yield app_
-
-    shutil.rmtree(instance_path)
+    return app_config
 
 
 @pytest.fixture()
@@ -136,29 +101,6 @@ def client(app):
     """Get test client."""
     with app.test_client() as client:
         yield client
-
-
-@pytest.fixture()
-def db(app):
-    """Database fixture."""
-    if not database_exists(str(db_.engine.url.render_as_string(hide_password=False))):
-        create_database(str(db_.engine.url.render_as_string(hide_password=False)))
-    db_.create_all()
-    yield db_
-    db_.session.remove()
-    drop_database(str(db_.engine.url.render_as_string(hide_password=False)))
-
-
-@pytest.fixture()
-def location(app, db):
-    """Create default location."""
-    tmppath = tempfile.mkdtemp()
-    with db.session.begin_nested():
-        Location.query.delete()
-        loc = Location(name="local", uri=tmppath, default=True)
-        db.session.add(loc)
-    db.session.commit()
-    return loc
 
 
 @pytest.fixture()
